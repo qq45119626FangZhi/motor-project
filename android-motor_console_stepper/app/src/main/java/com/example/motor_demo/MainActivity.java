@@ -69,9 +69,10 @@ public class MainActivity extends AppCompatActivity implements MqttManager.Callb
             String speed = etSpeed.getText().toString().trim();
             try {
                 JSONObject json = new JSONObject();
-                json.put("cmd","run");
-                json.put("distance", dist);
-                json.put("speed", speed);
+                json.put("motor_status", "on");
+                json.put("target_distance", dist);
+                json.put("max_speed", speed);
+              
                 mqttManager.publish(PUB_TOPIC, json.toString());
             } catch (JSONException e) {
                 e.printStackTrace();
