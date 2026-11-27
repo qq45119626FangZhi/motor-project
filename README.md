@@ -1,6 +1,6 @@
 # motor-project
 
-一套基于 STM32 的步进电机丝杆远程运动控制系统。系统由 **电机控制板**、**网关板** 和 **上位机控制台（Android / H5）** 三层组成，通过 MQTT 接收控制指令、通过 CAN 完成板间通信，并结合编码器实现位置闭环校验与状态上报。
+一套基于 STM32 的步进电机丝杆远程运动控制系统。系统由 **电机控制板**、**网关板**、**上位机控制台（Android / H5）** 和运行在电脑上的 **MQTT Broker** 组成：控制台与网关通过 Broker 中转 MQTT 消息，网关与电机板通过 CAN 通信，并结合编码器实现位置闭环校验与状态上报。
 
 本 README 重点介绍 `01-motor-control`、`01-motor-gateway` 以及 `Android / H5` 控制台；`02-*` 系列为对应的 CANopen 版本。
 
@@ -10,7 +10,10 @@
 
 ```text
 Android App / H5 页面
-        │  MQTT（console_to_gateway）
+        │  发布 console_to_gateway / 订阅 gateway_to_console
+        ▼
+电脑上的 MQTT Broker
+        │  订阅 console_to_gateway / 发布 gateway_to_console
         ▼
 STM32F103C8T6 网关 + W5500
         │  CAN
@@ -21,14 +24,18 @@ STM32F407ZGT6 电机控制板
 57SM110 步进电机 + 丝杆
 ```
 
+> 电脑上的 MQTT Broker 只负责消息转发，不参与运动控制逻辑。网关使用 TCP `1883` 连接 Broker，H5 页面使用 WebSocket `8083` 连接 Broker，Android 原生页面可通过界面配置 Broker 地址和端口。
+
 控制流程：
 
-1. 控制台通过 MQTT 发布目标距离和速度；
-2. 网关解析 JSON，将参数打包为 CAN 帧发给电机板；
-3. 电机板完成加减速运动规划，输出 PWM 脉冲驱动电机；
-4. 编码器采集实际位置，限位开关用于回零/保护；
-5. 电机板通过 CAN 上报当前距离和运行状态；
-6. 网关将状态封装为 JSON，通过 MQTT 回传给控制台显示。
+1. 控制台连接电脑上的 MQTT Broker，发布目标距离和速度到 `console_to_gateway`；
+2. Broker 将指令转发给已订阅该主题的网关；
+3. 网关解析 JSON，将参数打包为 CAN 帧发给电机板；
+4. 电机板完成加减速运动规划，输出 PWM 脉冲驱动电机；
+5. 编码器采集实际位置，限位开关用于回零/保护；
+6. 电机板通过 CAN 上报当前距离和运行状态；
+7. 网关将状态封装为 JSON，发布到 `gateway_to_console`；
+8. Broker 将状态转发给控制台，控制台更新界面显示。
 
 机械结构参考：
 
@@ -187,6 +194,8 @@ STM32F407ZGT6 电机控制板
 | 接收主题 | `console_to_gateway` |
 | 发布主题 | `gateway_to_console` |
 | Client ID | `mqtt_fz` |
+
+其中 Broker IP 应填写电脑上运行 MQTT 服务器的网卡 IP；网关、Android 设备和浏览器需要能访问该地址。
 
 下发指令 JSON：
 
